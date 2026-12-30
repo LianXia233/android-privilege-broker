@@ -4,7 +4,7 @@
 
 <div align="center">
 
-[![Latest Version](https://img.shields.io/badge/Release-v2.2.7-blue.svg?style=flat-square&logo=android)](https://github.com/LianXia233/android-privilege-broker/releases/latest)
+[![Latest Version](https://img.shields.io/badge/Release-v2.2.8-blue.svg?style=flat-square&logo=android)](https://github.com/LianXia233/android-privilege-broker/releases/latest)
 [![License](https://img.shields.io/badge/License-GPL--3.0-orange.svg?style=flat-square)](LICENSE)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/LianXia233/android-privilege-broker/build.yml?branch=main&style=flat-square&logo=github&label=Build)](https://github.com/LianXia233/android-privilege-broker/actions)
 
@@ -16,7 +16,7 @@
 
 | 分支 / 主版本 | 包含版本 | 演进重点与关键里程碑 |
 | :--- | :--- | :--- |
-| **v2.2.x 系列**<br/>*(当前维护)* | [v2.2.7](#v227) · [v2.2.2](#v222) · [v2.2.1](#v221) · [v2.2.0](#v220) | **主题体系与视觉升级**：Theme Attribute 体系与 AMOLED 纯黑色板；**结构化审计日志**：展开追加全量结构化元数据；**界面复刻 FlClash**：M3 四层表面 / squircle 卡片 / 悬浮 Dock / 滑动·淡入切页；**删除安装包修复**：五级删除阶梯 + 大小与 SHA-256 校验，经自带无线调试授权（shell uid 2000）落地，2.2.7 修复脚本被协议层拒绝导致阶梯从未执行的问题 |
+| **v2.2.x 系列**<br/>*(当前维护)* | [v2.2.8](#v228) · [v2.2.7](#v227) · [v2.2.2](#v222) · [v2.2.1](#v221) · [v2.2.0](#v220) | **主题体系与视觉升级**：Theme Attribute 体系与 AMOLED 纯黑色板；**结构化审计日志**：展开追加全量结构化元数据；**界面复刻 FlClash**：M3 四层表面 / squircle 卡片 / 悬浮 Dock / 滑动·淡入切页；**删除安装包修复**：五级删除阶梯 + 大小与 SHA-256 校验，经自带无线调试授权（shell uid 2000）落地，2.2.7 修复脚本被协议层拒绝导致阶梯从未执行的问题；2.2.8 升级 rsa 0.10 安全加固（常量时间模幂、私钥脱敏、PKCS#1 v1.5 隐式拒绝） |
 | **v2.1.x 系列** | [v2.1.18](#v2118) · [v2.1.17](#v2117) · [v2.1.16](#v2116) · [v2.1.15](#v2115) · [v2.1.14](#v2114) · [v2.1.13](#v2113) · [v2.1.12](#v2112)<br/>[v2.1.11](#v2111) · [v2.1.10](#v2110) · [v2.1.9](#v219) · [v2.1.8](#v218) · [v2.1.7](#v217) · [v2.1.6](#v216)<br/>[v2.1.5](#v215) · [v2.1.4](#v214) · [v2.1.3](#v213) · [v2.1.2](#v212) · [v2.1.1](#v211) · [v2.1.0](#v210) | **高可用与真机调优**：修复失败降级与指示器开关；ash read 优化规避 6 秒超时；幻影进程监控关闭；端点自愈重拉与挑战响应握手鉴权 |
 | **v2.0.x 系列** | [v2.0.0](#v200) | **重构自研特权架构**：全新包名 `io.github.lianxia233.privbroker`，全面转向自主 Broker（Shell uid 2000 唯一后端），引入 12 个 Rust Crate 组成的 Tokio 特权服务与免电脑无线配对 |
 | **v1.0.x 系列**<br/>*(历史版本)* | [v1.0.4](#v104) · [v1.0.3](#v103) · [v1.0.2](#v102) · [v1.0.1](#v101) · [v1.0.0](#v100) | **早期架构探索**：零窗口静默技术落地、MIUI 结果忽略窗口避让、多格式分片解包与本地日志系统构建 |
@@ -38,6 +38,26 @@
 - 单个 Release 删除失败只输出 `::warning::`，不让清理动作把已经成功的编译与发布判成失败；
   残留会在下一次构建时再清一次。
 - 历史 Release 已按同一规则手工清理（保留最新一个），源码与产物命名未改动。
+
+---
+
+## v2.2.8
+
+### 安全依赖升级：rsa 0.9.10 → 0.10.0（PR #3）
+
+- 合并 Dependabot #3（rsa 0.9.10 → 0.10.0），并补齐 0.10 破坏性变更的代码适配：
+  - **特性变更**：`pkcs1v15` 在 0.10 起不再随默认特性提供，`Cargo.toml` 显式开启；
+    `rand_core 0.10` 移除 `OsRng`，新增 `getrandom 0.4` 依赖，密钥生成改用 `getrandom::SysRng`。
+  - **API 迁移**：`key.rs` 由 `RsaPrivateKey` / `BigUint` 迁移到 `PrivateKey` / `BoxedUint`；
+    ADB 公钥编码的模数与指数直接取 `BoxedUint::to_le_bytes()`，
+    `rr = 2^4096 mod n` 改为以 4097 位精度左移 4096 位后取模。
+  - **兼容性**：ADB 认证签名仍为 unprefixed PKCS#1 v1.5。同一 PKCS#8 密钥在旧版
+    （rsa 0.9.10）与新版（rsa 0.10.0）下生成的 ADB 公钥与 token 签名逐字节一致，
+    已有密钥文件新旧版本可互相载入，升级后无需重新配对。
+- **安全收益**：常量时间模幂（以 `crypto-bigint` 替代 `num-bigint-dig`）、私钥 `Debug` 输出脱敏、
+  PKCS#1 v1.5 隐式拒绝、预计算秘密参数零化。
+- **验证**：`cargo test --workspace` 全部通过（clean 后全量重编）；新旧版本双向载入同一密钥文件比对输出一致。
+- 版本号升至 `2.2.8`（versionCode 34）；`Cargo.toml`、`Cargo.lock`、`build.gradle.kts`、README 与 CHANGELOG 同步。
 
 ---
 

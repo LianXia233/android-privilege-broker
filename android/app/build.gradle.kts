@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.lianxia233.privbroker"
         minSdk = 30
         targetSdk = 36
-        versionCode = 33
-        versionName = "2.2.7"
+        versionCode = 34
+        versionName = "2.2.8"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
         }
