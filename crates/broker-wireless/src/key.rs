@@ -12,7 +12,7 @@ use base64::Engine as _;
 use rsa::pkcs1v15::Pkcs1v15Sign;
 use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 use rsa::traits::PublicKeyParts;
-use rsa::{BigUint, RsaPrivateKey};
+use rsa::{BoxedUint, PrivateKey};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, UnixTime};
 use rustls::DigitallySignedStruct;
@@ -33,7 +33,7 @@ const DIGEST_INFO_SHA1: &[u8] = &[
 ];
 
 pub struct AdbKey {
-    key: RsaPrivateKey,
+    key: PrivateKey,
     pkcs8_der: Vec<u8>,
     cert_der: Vec<u8>,
     pubkey_bytes: Vec<u8>,
@@ -100,19 +100,19 @@ fn inv_mod_2_32(n: u32) -> u32 {
     (x & 0xFFFF_FFFF) as u32
 }
 
-fn encode_adb_public_key(key: &RsaPrivateKey) -> Result<Vec<u8>, WirelessError> {
+fn encode_adb_public_key(key: &PrivateKey) -> Result<Vec<u8>, WirelessError> {
     let public = key.to_public_key();
     let n = public.n();
     let e = public.e();
 
-    let n_le = n.to_bytes_le();
+    let n_le = n.to_le_bytes();
     let n_low = u32::from_le_bytes(n_le[0..4].try_into().unwrap());
     let n0inv = 0u32.wrapping_sub(inv_mod_2_32(n_low));
 
-    // rr = 2^4096 mod n
-    let rr = (BigUint::from(1u8) << 4096usize) % n.clone();
-    let rr_le = rr.to_bytes_le();
-    let e_le = e.to_bytes_le();
+    // rr = 2^4096 mod n（R = 2^2048，rr = R^2 mod n）
+    let rr = BoxedUint::one_with_precision(4097).shl(4096).rem(n);
+    let rr_le = rr.to_le_bytes();
+    let e_le = e.to_le_bytes();
 
     let mut buf = Vec::with_capacity(RSA_PUBLIC_KEY_SIZE);
     buf.extend_from_slice(&ADB_PUBKEY_MODULUS_SIZE_WORDS.to_le_bytes());
@@ -152,8 +152,7 @@ impl AdbKey {
         let pkcs8_der = if path.exists() {
             fs::read(path)?
         } else {
-            let mut rng = rsa::rand_core::OsRng;
-            let key = RsaPrivateKey::new(&mut rng, 2048)
+            let key = PrivateKey::new(&mut getrandom::SysRng, 2048)
                 .map_err(|e| WirelessError::Key(format!("生成 RSA 密钥失败: {e}")))?;
             let der = key
                 .to_pkcs8_der()
@@ -164,7 +163,7 @@ impl AdbKey {
             fs::write(path, der.as_bytes())?;
             der.as_bytes().to_vec()
         };
-        let key = RsaPrivateKey::from_pkcs8_der(&pkcs8_der)
+        let key = PrivateKey::from_pkcs8_der(&pkcs8_der)
             .map_err(|e| WirelessError::Key(format!("解析 PKCS#8 失败: {e}")))?;
         let cert_der = self_signed_cert(&pkcs8_der)?;
         let pubkey_bytes = encode_adb_public_key(&key)?;
